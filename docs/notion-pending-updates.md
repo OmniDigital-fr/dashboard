@@ -17,3 +17,11 @@ Statut réel : **Testé** sur la tranche livrée (16 tests serveur et 1 parcours
 Référence : branche `feat/control-center-foundation`, commits de livraison consultables dans Git ; PR préparée dans `docs/pull-request.md`. Identifiant de PR à ajouter seulement après création vérifiée.
 
 À faire : confronter les choix au cahier Notion, puis importer cette entrée sans écraser l’historique et vérifier la lecture après écriture. Invitations, MFA, médias, calendrier éditorial, approbations, Notion, Meta, IA et hébergement restent à faire. Aucune phase n’est déclarée « Validé ».
+
+## Préparation hébergement — 17 novembre 2026
+
+Statut : **Bloqué** pour lecture du compte Hostinger. Demande utilisateur : vérifier l’hébergement et préparer la configuration avant toute modification distante.
+
+Le connecteur officiel Hostinger a été ajouté mais sa découverte OAuth est refusée par le proxy cloud (403). Le domaine public est également inaccessible depuis ce cloud ; aucune conclusion sur sa disponibilité ou son certificat. Node.js 24 et PostgreSQL requis ; commande de production et service frontend/API à préparer selon l’offre réelle. Rapport : `docs/deployment-readiness.md`. Build Vite/TypeScript relancé avec succès. Aucun serveur, DNS, hébergement, achat ou donnée distante modifié. Notion reste non synchronisé.
+
+Brouillon réseau : ajout de `mcp.hostinger.com` et `control.omnidigital.fr`, en conservant `api.github.com` et les groupes existants. Sauvegarder le brouillon ne modifie pas le réseau de cette instance. Prochaine étape : appliquer ces paramètres via l’interface cloud et connecter Hostinger, puis lire les capacités du compte avant toute proposition finale de déploiement.
