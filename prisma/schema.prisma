@@ -1,0 +1,56 @@
+generator client {
+ provider = "prisma-client-js"
+ engineType = "client"
+}
+datasource db {
+ provider = "postgresql"
+ url = env("DATABASE_URL")
+}
+model User {
+ id String @id @default(cuid())
+ email String @unique
+ passwordHash String
+ name String
+ memberships Membership[]
+ sessions Session[]
+}
+model Brand {
+ id String @id @default(cuid())
+ name String @unique
+ memberships Membership[]
+ tasks Task[]
+ activities Activity[]
+}
+model Membership {
+ userId String
+ brandId String
+ role String @default("MEMBER")
+ user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+ brand Brand @relation(fields:[brandId],references:[id],onDelete:Cascade)
+ @@id([userId,brandId])
+}
+model Session {
+ id String @id
+ userId String
+ expiresAt DateTime
+ user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+ @@index([expiresAt])
+}
+model Task {
+ id String @id @default(cuid())
+ brandId String
+ title String
+ done Boolean @default(false)
+ createdAt DateTime @default(now())
+ brand Brand @relation(fields:[brandId],references:[id],onDelete:Cascade)
+ @@index([brandId,createdAt])
+}
+model Activity {
+ id String @id @default(cuid())
+ brandId String
+ actorId String
+ message String
+ createdAt DateTime @default(now())
+ brand Brand @relation(fields:[brandId],references:[id],onDelete:Cascade)
+ @@index([brandId,createdAt])
+}
