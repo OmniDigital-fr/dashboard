@@ -55,7 +55,6 @@ const DEFAULT_SITES = [
   ['Pratik Informatique', 'pratik-informatique.fr', '', '510610998', 'G-2Q4Q5CDWN9'],
   ['SBE Boutique', 'sbe-boutique.com', '', '499600033', 'G-7JCSB6QVNT'],
   ['Broken Arms', 'brokenarms.fr', '', '', 'G-W3J8Z8NB0M'],
-  ['Parfolys', 'parfolys.fr', '', '', 'G-MXJZ5RLEJH'],
   ['Digital Réseau', 'digitalreseau.fr', '', '', ''],
 ];
 
@@ -74,6 +73,20 @@ function ts(d = new Date()) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
+// Alterações pontuais aos dados, aplicadas uma única vez (versão guardada em PRAGMA user_version).
+const MIGRATIONS = [
+  // 1: parfolys.fr deixou de ser gerido pela Omni Digital
+  () => api.run("DELETE FROM sites WHERE domain = 'parfolys.fr'"),
+];
+function migrate() {
+  const v = api.val('PRAGMA user_version') || 0;
+  for (let i = v; i < MIGRATIONS.length; i++) {
+    MIGRATIONS[i]();
+    conn.exec(`PRAGMA user_version = ${i + 1}`);
+    console.log(`[db] migração ${i + 1} aplicada`);
+  }
+}
+
 function init() {
   if (conn) return conn;
   fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -85,6 +98,7 @@ function init() {
       'INSERT INTO sites(name, domain, client, ga4_property_id, measurement_id, position, created_at) VALUES(?,?,?,?,?,?,?)',
       name, domain, client, prop, mid, i, ts()));
   }
+  migrate();
   return conn;
 }
 

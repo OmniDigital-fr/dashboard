@@ -52,7 +52,6 @@ Os sites são geridos em **Sites** (nome, domínio, cliente, ID da propriedade G
 | pratik-informatique.fr | 510610998 | pronto |
 | sbe-boutique.com | 499600033 | pronto (outra conta Google Analytics: dar acesso também aí) |
 | brokenarms.fr | — | tem a etiqueta G-W3J8Z8NB0M: falta o ID da propriedade |
-| parfolys.fr | — | tem a etiqueta G-MXJZ5RLEJH: falta o ID da propriedade |
 | digitalreseau.fr | — | sem Google Analytics |
 
 O ID da propriedade é um número (GA4 → Administração → Detalhes da propriedade), não o ID de medição G-….
