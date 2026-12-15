@@ -14,7 +14,19 @@ Aplicação Node.js (22.13 ou mais recente), sem dependências: `node server.js`
 
 Sem conta de serviço Google, o dashboard funciona em **modo demonstração** (números fictícios, bem assinalados).
 
-## 1. Conta de serviço Google (uma vez)
+## 1. Ligação ao Google Analytics com a conta Google (recomendado)
+
+O dashboard lê o GA4 com a conta Google do administrador (OAuth, só leitura). Não é preciso acrescentar ninguém no Analytics.
+
+1. Google Cloud → projeto `omni-dashboard` → **Google Auth Platform / Écran de consentement OAuth**: tipo **Externe**, nome «Omni Dashboard», email de suporte; depois **Publier l'application** (em «Test» a autorização expira ao fim de 7 dias).
+2. **Clients → Créer un client → Application Web**, com o URI de redirecionamento autorizado `https://dashboard.omnidigital.fr/api/google/callback`. Guardar o ID e o segredo do cliente.
+3. Ativar a **Google Analytics Data API** e a **Google Analytics Admin API** (esta para detetar as propriedades).
+4. Hostinger → variáveis de ambiente: `GOOGLE_OAUTH_CLIENT_ID` e `GOOGLE_OAUTH_CLIENT_SECRET`.
+5. No dashboard: **Sites → Ligar conta Google** (escolher a conta com acesso às propriedades GA4) e depois **Detetar propriedades em falta**.
+
+A autorização fica guardada na base de dados (`DASH_DATA_DIR`). «Desligar» revoga-a.
+
+## 1b. Alternativa: conta de serviço Google
 
 1. Em https://console.cloud.google.com, crie um projeto (ex.: «Omni Dashboard»).
 2. **APIs e serviços → Biblioteca**: ative a **Google Analytics Data API**.

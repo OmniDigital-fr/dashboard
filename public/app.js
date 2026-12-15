@@ -21,7 +21,7 @@ const TXT = {
     show_table: 'Ver tabela', hide_table: 'Ver gráfico', period: 'Período', value: 'Valor', no_data: 'Sem dados neste período.',
     ranges: { today: 'Hoje', '7d': '7 dias', '28d': '28 dias', '90d': '90 dias', '12m': '12 meses' },
     range_long: { today: 'hoje', '7d': 'últimos 7 dias', '28d': 'últimos 28 dias', '90d': 'últimos 90 dias', '12m': 'últimos 12 meses' },
-    updated: 'Dados Google Analytics atualizados às', demo: 'Dados de demonstração: a conta de serviço Google ainda não está configurada.',
+    updated: 'Dados Google Analytics atualizados às', demo: 'Dados de demonstração: o Google Analytics ainda não está ligado.',
     missing: 'Este site ainda não está ligado ao Google Analytics 4.', foot: 'Relatório preparado pela Omni Digital',
   },
   fr: {
@@ -300,15 +300,31 @@ function shareModal(s) {
 }
 
 // ---------------------------------------------------------------- gestão dos sites
-async function sitesPage() {
+function googleCard(st) {
+  const chip = st.mode === 'oauth' ? '<span class="chip good"><span class="dot"></span>Ligada</span>'
+    : st.mode === 'service' ? '<span class="chip good"><span class="dot"></span>Conta de serviço</span>'
+      : '<span class="chip warning"><span class="dot"></span>Não ligada: dados de demonstração</span>';
+  let body;
+  if (st.mode === 'oauth') {
+    body = `<p style="margin:0 0 12px">Ligada com a conta Google <b>${esc(st.oauth_email || '')}</b>${st.oauth_connected_at ? ` desde ${esc(st.oauth_connected_at.slice(0, 16))}` : ''}. O dashboard lê todas as propriedades GA4 a que esta conta tem acesso.</p>
+      <div class="row-btns"><button class="btn" id="g-detect">Detetar propriedades em falta</button><button class="btn danger" id="g-off">Desligar</button></div>`;
+  } else if (st.oauth_ready) {
+    body = `<p style="margin:0 0 12px">Clique para autorizar a leitura do Google Analytics com a sua conta Google (só leitura). ${st.mode === 'service' ? `Até lá é usada a conta de serviço <code>${esc(st.service_email)}</code>.` : ''}</p>
+      <div class="row-btns"><a class="btn primary" href="/api/google/connect">Ligar conta Google</a></div>`;
+  } else {
+    body = `<p style="margin:0">${st.mode === 'service' ? `Conta de serviço: <code>${esc(st.service_email)}</code>. ` : ''}Para ligar com a sua conta Google, defina <code>GOOGLE_OAUTH_CLIENT_ID</code> e <code>GOOGLE_OAUTH_CLIENT_SECRET</code> no Hostinger (cliente OAuth «Aplicação Web» com o URI de redirecionamento <code>${esc(st.redirect_uri)}</code>). Ver LEIA-ME.md.</p>`;
+  }
+  return `<div class="card" style="margin-bottom:16px"><div class="card-h"><h2>Ligação Google Analytics</h2><div class="spacer"></div>${chip}</div><div class="card-b">${body}</div></div>`;
+}
+async function sitesPage(params = new URLSearchParams()) {
   document.title = 'Sites · Omni Digital Estatísticas';
+  if (params.get('google') === 'ok') toast('Conta Google ligada');
+  if (params.get('google_error')) toast(params.get('google_error'), true);
+  if (params.toString()) history.replaceState(null, '', '#/sites');
   const [sites, st] = await Promise.all([api('/sites'), api('/status')]);
   view.innerHTML = `
     <div class="head"><div><h1>Sites</h1><div class="sub">Os sites acompanhados e a ligação ao Google Analytics 4</div></div><div class="spacer"></div><button class="btn primary" id="add">Acrescentar site</button></div>
-    <div class="card" style="margin-bottom:16px"><div class="card-h"><h2>Ligação Google Analytics</h2><div class="spacer"></div>${st.google ? '<span class="chip good"><span class="dot"></span>Ligada</span>' : '<span class="chip warning"><span class="dot"></span>Não configurada: dados de demonstração</span>'}</div>
-      <div class="card-b">${st.google
-    ? `<p style="margin:0">Conta de serviço: <code>${esc(st.service_email)}</code>. Em cada propriedade GA4: <b>Administração → Gestão de acessos à propriedade → +</b>, acrescente este email com o papel <b>Leitor</b>.</p>`
-    : '<p style="margin:0">Defina a variável de ambiente <code>GA_SERVICE_ACCOUNT_JSON</code> com a chave JSON de uma conta de serviço Google (API «Google Analytics Data» ativada) e reinicie a aplicação. Ver LEIA-ME.md.</p>'}</div></div>
+    ${googleCard(st)}
     <div class="card"><div class="card-b" style="padding:6px 10px"><table class="t"><thead><tr><th>Site</th><th>Cliente</th><th>Propriedade GA4</th><th>ID de medição</th><th>Estado</th><th></th></tr></thead><tbody>
       ${sites.map((s) => `<tr><td><b>${esc(s.name)}</b><div class="pg-path">${esc(s.domain)}</div></td><td>${esc(s.client) || '<span class="muted">—</span>'}</td>
         <td class="num">${s.ga4_property_id ? esc(s.ga4_property_id) : '<span class="chip warning"><span class="dot"></span>em falta</span>'}</td><td class="num">${esc(s.measurement_id) || '<span class="muted">—</span>'}</td>
@@ -316,6 +332,18 @@ async function sitesPage() {
         <td class="r"><button class="btn sm" data-edit="${s.id}">Editar</button></td></tr>`).join('')}
     </tbody></table></div></div>`;
   $('#add').addEventListener('click', () => siteModal(null));
+  $('#g-off') && $('#g-off').addEventListener('click', async () => {
+    if (!confirm('Desligar a conta Google? O dashboard deixa de ler o Analytics até voltar a ligar.')) return;
+    await api('/google/disconnect', { method: 'POST' }); toast('Conta Google desligada'); sitesPage();
+  });
+  $('#g-detect') && $('#g-detect').addEventListener('click', async (e) => {
+    e.target.disabled = true; e.target.textContent = 'A procurar…';
+    try {
+      const r = await api('/google/detect', { method: 'POST' });
+      toast(r.updated.length ? `Preenchido: ${r.updated.map((u) => u.site).join(', ')}` : 'Nenhuma propriedade nova encontrada');
+      sitesPage();
+    } catch (err) { toast(err.message, true); e.target.disabled = false; e.target.textContent = 'Detetar propriedades em falta'; }
+  });
   $$('[data-edit]').forEach((b) => b.addEventListener('click', () => siteModal(sites.find((s) => s.id === +b.dataset.edit))));
 }
 function siteModal(s) {
@@ -358,7 +386,7 @@ async function route() {
     $('#theme').textContent = 'Tema';
     $$('[data-nav]').forEach((a) => a.classList.toggle('on', a.dataset.nav === (parts[0] === 'sites' ? 'sites' : parts[0] ? '' : 'home')));
     if (parts[0] === 'site' && parts[1]) return await siteReport({ id: +parts[1], range: params.get('range'), present: params.get('present') === '1' });
-    if (parts[0] === 'sites') return await sitesPage();
+    if (parts[0] === 'sites') return await sitesPage(params);
     return await overview();
   } catch (e) {
     view.innerHTML = `<div class="card"><div class="empty">${esc(e.message)}</div></div>`;

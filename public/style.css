@@ -187,3 +187,5 @@ body.present .top .nav, body.present .admin-only { display: none !important; }
 .login-brand img { width: 140px; height: 140px; border-radius: 16px; background: #fff; }
 .login-brand .sub { font-weight: 600; color: var(--text-2); }
 .login .err { color: var(--critical); font-size: 13px; min-height: 18px; }
+.row-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+a.btn:hover { text-decoration: none; }

@@ -83,7 +83,56 @@ route('POST', '/api/auth/login', async ({ req, res, body }) => {
 route('POST', '/api/auth/logout', ({ req, res }) => { auth.logout(req); res.setHeader('Set-Cookie', auth.cookie(req, '', 0)); return { ok: true }; }, { open: true });
 route('GET', '/api/auth/me', ({ user }) => ({ user }));
 
-route('GET', '/api/status', () => ({ google: google.configured(), service_email: google.serviceEmail(), demo: metrics.demoMode() }));
+const publicUrl = (req) => (process.env.DASH_PUBLIC_URL || `${req.headers['x-forwarded-proto'] || (/^(localhost|127\.)/.test(req.headers.host || '') ? 'http' : 'https')}://${req.headers.host}`).replace(/\/+$/, '');
+const redirectUri = (req) => `${publicUrl(req)}/api/google/callback`;
+const clearAllCaches = () => db.all('SELECT id FROM sites').forEach((s) => metrics.clearCache(s.id));
+const redirect = (res, to) => { res.writeHead(302, { Location: to, 'Cache-Control': 'no-store', ...HEADERS }); res.end(); };
+
+route('GET', '/api/status', ({ req }) => {
+  const o = google.oauthStored();
+  return {
+    google: google.configured(), mode: google.mode(), identity: google.identity(), demo: metrics.demoMode(),
+    service_email: google.serviceEmail(), oauth_ready: google.oauthReady(), oauth_email: o ? o.email : null,
+    oauth_connected_at: o ? o.connected_at : null, redirect_uri: redirectUri(req),
+  };
+});
+
+// Ligação da conta Google do administrador (OAuth). O retorno da Google chega por GET com o cookie de sessão (SameSite=Lax).
+route('GET', '/api/google/connect', ({ req, res }) => {
+  try { redirect(res, google.authUrl(redirectUri(req))); } catch (e) { redirect(res, `/#/sites?google_error=${encodeURIComponent(e.message)}`); }
+});
+route('GET', '/api/google/callback', async ({ req, res, query }) => {
+  let to = '/#/sites?google=ok';
+  try {
+    if (query.get('error')) throw new Error(query.get('error') === 'access_denied' ? 'Autorização recusada no ecrã da Google' : `Google: ${query.get('error')}`);
+    await google.finishAuth(String(query.get('code') || ''), String(query.get('state') || ''), redirectUri(req));
+    clearAllCaches();
+    console.log('[google] Conta Google ligada:', google.identity());
+  } catch (e) {
+    console.warn('[google] Ligação falhou:', e.message);
+    to = `/#/sites?google_error=${encodeURIComponent(e.message)}`;
+  }
+  redirect(res, to);
+});
+route('POST', '/api/google/disconnect', async () => { await google.disconnect(); clearAllCaches(); return { ok: true }; });
+// Preenche o ID da propriedade dos sites que não o têm, pelo ID de medição (G-…) ou pelo domínio do fluxo web.
+route('POST', '/api/google/detect', async () => {
+  need(google.configured(), 'Ligue primeiro a conta Google');
+  const props = await google.listProperties();
+  const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+  const updated = [];
+  for (const s of db.all('SELECT * FROM sites ORDER BY position, id')) {
+    if (s.ga4_property_id) continue;
+    const p = props.find((x) => x.streams.some((st) => s.measurement_id && st.measurement_id === s.measurement_id))
+      || props.find((x) => x.streams.some((st) => host(st.uri) === s.domain));
+    if (!p) continue;
+    const mid = s.measurement_id || (p.streams.find((st) => host(st.uri) === s.domain) || {}).measurement_id || '';
+    db.run('UPDATE sites SET ga4_property_id = ?, measurement_id = ? WHERE id = ?', p.id, mid, s.id);
+    metrics.clearCache(s.id);
+    updated.push({ site: s.name, property: p.id, name: p.name });
+  }
+  return { updated, properties: props.map((p) => ({ id: p.id, name: p.name, account: p.account, streams: p.streams })) };
+});
 route('GET', '/api/overview', async () => ({ demo: metrics.demoMode(), generated_at: db.ts(), sites: await metrics.overview() }));
 
 route('GET', '/api/sites', () => db.all('SELECT * FROM sites ORDER BY position, id'));
@@ -154,7 +203,7 @@ const server = http.createServer(async (req, res) => {
     }
     const body = ['POST', 'PUT'].includes(req.method) ? await readJson(req) : {};
     const out = await r.handler({ req, res, body, user, query: url.searchParams, params: r.re.exec(pathname).slice(1) });
-    send(res, 200, out);
+    if (!res.writableEnded) send(res, 200, out);
   } catch (e) {
     const status = e.status || 500;
     if (status === 500) console.error('[erro]', req.method, pathname, e);
@@ -165,4 +214,4 @@ const server = http.createServer(async (req, res) => {
 db.init();
 auth.bootstrapAdmin();
 metrics.startMonitor();
-server.listen(PORT, () => console.log(`[dashboard] http://localhost:${PORT} · ${google.configured() ? `GA4 via ${google.serviceEmail()}` : 'modo demonstração (sem conta de serviço Google)'}`));
+server.listen(PORT, () => console.log(`[dashboard] http://localhost:${PORT} · ${google.configured() ? `GA4 via ${google.identity()} (${google.mode() === 'oauth' ? 'conta Google' : 'conta de serviço'})` : `modo demonstração${google.oauthReady() ? ' (cliente OAuth pronto: ligue a conta Google em Sites)' : ''}`}`));
